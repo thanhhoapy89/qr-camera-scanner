@@ -61,6 +61,7 @@
       var timer = null;
       var generation = 0;
       var zxingPromise = null;
+      var ackTimer = null;
 
       try {
         var parsedOrigin = new URL(requestedOrigin);
@@ -120,25 +121,44 @@
         stopCamera();
         $('result').hidden = false;
         $('code').value = code;
-        setStatus(parentOrigin && nonce
-          ? 'Đã quét mã. Đang gửi về ứng dụng...'
-          : 'Đã quét mã. Bạn có thể sao chép mã bên dưới.');
-        if (parentOrigin && nonce && window.opener) {
+        var sentToApp = false;
+        if (parentOrigin && nonce && window.opener && !window.opener.closed) {
           try {
             window.opener.postMessage({ type:'kk-qr-result', nonce:nonce, code:code }, parentOrigin);
+            sentToApp = true;
           } catch (e) {
-            setStatus('Đã quét mã nhưng chưa gửi được về ứng dụng. Hãy sao chép mã bên dưới.');
+            console.warn('Không gửi được mã QR qua cửa sổ mở trang quét.', e);
           }
         }
         if (parentOrigin && nonce && window.parent && window.parent !== window) {
           try {
             window.parent.postMessage({ type:'kk-qr-result', nonce:nonce, code:code }, parentOrigin);
-            setStatus('Đã gửi mã về ứng dụng.');
+            sentToApp = true;
           } catch (e) {
-            setStatus('Đã quét mã nhưng chưa gửi được về ứng dụng. Hãy sao chép mã bên dưới.');
+            console.warn('Không gửi được mã QR về trang cha.', e);
           }
         }
+        if (sentToApp) {
+          setStatus('Đã quét mã. Đang chờ ứng dụng xác nhận...');
+          clearTimeout(ackTimer);
+          ackTimer = setTimeout(function(){
+            if ($('status').textContent === 'Đã quét mã. Đang chờ ứng dụng xác nhận...') {
+              setStatus('Chưa nhận được xác nhận. Nếu mã chưa về ứng dụng, hãy sao chép mã bên dưới.');
+            }
+          }, 3000);
+        } else {
+          setStatus('Đã quét mã nhưng chưa kết nối ứng dụng. Hãy sao chép mã bên dưới.');
+        }
       }
+
+      window.addEventListener('message', function(event){
+        var data = event.data;
+        if (event.origin !== parentOrigin ||
+            !data || data.type !== 'kk-qr-ack' ||
+            !nonce || data.nonce !== nonce) return;
+        clearTimeout(ackTimer);
+        setStatus('Ứng dụng đã nhận mã: ' + $('code').value);
+      });
 
       function scan(g){
         if (!active || g !== generation) return;
@@ -212,7 +232,7 @@
         }).catch(function(error){
           if (g !== generation) return;
           var message = error && error.name === 'NotAllowedError'
-            ? 'Quyền camera bị từ chối. Hãy cho phép Camera cho trang GitHub Pages này rồi tải lại.'
+            ? 'Quyền camera bị từ chối. Trong cài đặt trang của Chrome, cho phép Camera cho GitHub Pages rồi tải lại.'
             : 'Không mở được camera (' + ((error && error.message) || 'lỗi thiết bị') + ').';
           setStatus(message);
         });
