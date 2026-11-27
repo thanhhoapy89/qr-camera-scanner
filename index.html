@@ -130,6 +130,14 @@
             setStatus('Đã quét mã nhưng chưa gửi được về ứng dụng. Hãy sao chép mã bên dưới.');
           }
         }
+        if (parentOrigin && nonce && window.parent && window.parent !== window) {
+          try {
+            window.parent.postMessage({ type:'kk-qr-result', nonce:nonce, code:code }, parentOrigin);
+            setStatus('Đã gửi mã về ứng dụng.');
+          } catch (e) {
+            setStatus('Đã quét mã nhưng chưa gửi được về ứng dụng. Hãy sao chép mã bên dưới.');
+          }
+        }
       }
 
       function scan(g){
